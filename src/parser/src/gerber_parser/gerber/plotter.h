@@ -12,7 +12,10 @@ class Plotter
 {
 public:
     Plotter(GerberLayer &layer, std::shared_ptr<Plotter> old_plotter);
-    ~Plotter() = default;
+    ~Plotter();
+    bool InRegion() const { return outline_ != nullptr; }
+    bool CanDraw() const { return outline_ || current_aperture_; }
+    bool CanFlash() const { return !outline_ && current_aperture_; }
 
     void OutlineBegin(unsigned line_number);
     void OutlineEnd(unsigned line_number);

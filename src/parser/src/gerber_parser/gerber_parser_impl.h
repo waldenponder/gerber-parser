@@ -14,6 +14,7 @@ class GerberParserImpl
 {
 private:
     std::string file_name_;
+    unsigned error_line_ = 0;
     GerberFile *gerber_file_;
     GerberLayer *current_layer_;
     bool start_of_layer_{false};
@@ -32,6 +33,8 @@ private:
     };
     FORMAT format_;
 
+    std::vector<int> blocks_;
+    bool ApertureCommand(const std::string &code);
     void Init();
     bool ParseGerber();
     bool LoadGerber(const std::string &file_name);
@@ -85,6 +88,7 @@ public:
     GerberParserImpl(const std::vector<char> &gerber_data);
     ~GerberParserImpl();
 
+    unsigned ErrorLine() const { return error_line_; }
     std::string FileName() const;
     std::shared_ptr<Gerber> GetGerber() const;
 };

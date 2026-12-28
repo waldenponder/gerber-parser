@@ -11,5 +11,5 @@ bool IoParser::Run() {
   Log::log_ << "Line " << gerber_parser_.gerber_file_->line_number_
             << " - Error: ImageOffset not implemented";
   gerber_parser_.start_of_layer_ = false;
-  return gerber_parser_.gerber_file_->QueryCharUntilEnd('%');
+  return false;
 }

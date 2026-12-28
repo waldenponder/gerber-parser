@@ -41,7 +41,6 @@ bool GCodeParser::Run() {
       while (!gerber_parser_.gerber_file_->EndOfFile() &&
              gerber_parser_.gerber_file_->GetChar() != '*')
         ;
-      gerber_parser_.gerber_file_->pointer_++;
       return !gerber_parser_.gerber_file_->EndOfFile();
 
     case 10:  // NOLINT
@@ -57,11 +56,13 @@ bool GCodeParser::Run() {
       return true;
 
     case 36:  // NOLINT
+      if (gerber_parser_.plotter_->InRegion()) return false;
       gerber_parser_.plotter_->OutlineBegin(
           gerber_parser_.gerber_file_->line_number_);
       return true;
 
     case 37:  // NOLINT
+      if (!gerber_parser_.plotter_->InRegion()) return false;
       gerber_parser_.plotter_->OutlineEnd(
           gerber_parser_.gerber_file_->line_number_);
       return true;

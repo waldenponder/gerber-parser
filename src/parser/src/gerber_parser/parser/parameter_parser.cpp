@@ -50,7 +50,7 @@ ParameterParser::ParameterParser(GerberParserImpl &gerber)
     parsers_["PF"] = std::make_shared<PfParser>(gerber_parser_, *this);
     parsers_["SF"] = std::make_shared<SfParser>(gerber_parser_, *this);
     parsers_["SR"] = std::make_shared<SrParser>(gerber_parser_, *this);
-    parsers_["IA"] = std::make_shared<AtParser>(gerber_parser_, *this);
+    parsers_["TA"] = std::make_shared<AtParser>(gerber_parser_, *this);
     parsers_["TD"] = std::make_shared<AtParser>(gerber_parser_, *this);
     parsers_["TF"] = std::make_shared<AtParser>(gerber_parser_, *this);
     parsers_["TO"] = std::make_shared<AtParser>(gerber_parser_, *this);
@@ -72,7 +72,6 @@ bool ParameterParser::Run()
         auto first = gerber_parser_.gerber_file_->GetChar();
         if (first == delimiter)
         {
-            ++gerber_parser_.gerber_file_->pointer_;
             return true;
         }
 
@@ -81,7 +80,9 @@ bool ParameterParser::Run()
         code += first;
         code += second;
 
-        if (parsers_.find(code) != parsers_.end())
+        if (code == "AB" || code == "LM" || code == "LR" || code == "LS") {
+            if (!gerber_parser_.ApertureCommand(code)) return false;
+        } else if (parsers_.find(code) != parsers_.end())
         {
             auto parser = parsers_[code];
             if (!parser->Run())

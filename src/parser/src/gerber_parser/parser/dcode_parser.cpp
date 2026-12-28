@@ -20,6 +20,7 @@ bool DCodeParser::Run()
     switch (code)
     {
     case 1: // Draw line, exposure on
+        if (!gerber_parser_.plotter_->CanDraw()) return false;
         gerber_parser_.plotter_->SetExposure(geOn);
         return true;
 
@@ -28,11 +29,12 @@ bool DCodeParser::Run()
         return true;
 
     case 3: // Flash aperture
+        if (!gerber_parser_.plotter_->CanFlash()) return false;
         gerber_parser_.plotter_->SetExposure(geFlash);
         return true;
 
     default: // Select aperture
-        if (code >= 3000)
+        if (code < 10 || code >= 3000)
         { // NOLINT
             Log::log_ << "Line " << gerber_parser_.gerber_file_->line_number_
                       << " - Error: Aperture code out of range: D" << code << "\n";
@@ -44,7 +46,7 @@ bool DCodeParser::Run()
         {
             Log::log_ << "Line " << gerber_parser_.gerber_file_->line_number_
                       << " - Error: Aperture not defined: D" << code << "\n";
-            return true;
+            return false;
         }
 
         gerber_parser_.plotter_->ApertureSelect(aperture, gerber_parser_.gerber_file_->line_number_);

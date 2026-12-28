@@ -136,9 +136,6 @@ class Stroke : public Composite {
   BoundBox BBox() const override;
 
  private:
-  void DrawRectLine(Engine &engine, double x1, double y1, double x2, double y2,
-                    double w, double h);
-
   Aperture *aperture_;
 };
 

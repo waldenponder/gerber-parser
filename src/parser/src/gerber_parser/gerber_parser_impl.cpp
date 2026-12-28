@@ -1,7 +1,7 @@
 #include "gerber_parser_impl.h"
 #include "log/log.h"
 
-#include <random>
+#include <cctype>
 #include <stdexcept>
 #include <thread>
 
@@ -68,15 +68,23 @@ std::shared_ptr<Gerber> GerberParserImpl::GetGerber() const {
 
 bool GerberParserImpl::ParseGerber() {
   while (!gerber_file_->EndOfFile()) {
-    gerber_file_->SkipWhiteSpace();
+    if (gerber_file_->SkipWhiteSpace()) return false;
 
-    auto parser = GetParser(gerber_file_->GetChar());
-    if (!parser->Run()) {
+    auto code = gerber_file_->GetChar();
+    if (code == 'M' || code == '%') {
+      auto pos = gerber_file_->pointer_ - 1;
+      const auto &data = gerber_file_->buffer_;
+      while (pos && std::isspace(static_cast<unsigned char>(data[pos - 1]))) --pos;
+      if (pos && data[pos - 1] != '*' && data[pos - 1] != '%') return false;
+    }
+    auto parser = GetParser(code);
+    if (!parser || !parser->Run()) {
       return false;
     }
 
     if (parser->EndOfFile()) {
-      return true;
+      return blocks_.empty() && (!plotter_ || !plotter_->InRegion()) &&
+             gerber_file_->QueryCharUntilNotWhiteSpace('*') && gerber_file_->SkipWhiteSpace();
     }
   }
 
@@ -106,8 +114,10 @@ Parser *GerberParserImpl::GetParser(char code) {
       return parsers_[7];
     case '*':
       return parsers_[8];
-    default:
+    case '%':
       return parsers_[9];
+    default:
+      return nullptr;
   }
 }
 
@@ -159,8 +169,9 @@ bool GerberParserImpl::LoadGerber(const std::string &file_name) {
   fseek(file, 0, SEEK_SET);
 
   std::vector<char> data(length);
-  fread(data.data(), length, 1, file);
+  const auto read = fread(data.data(), 1, data.size(), file);
   fclose(file);
+  if (read != data.size()) return false;
 
   return LoadGerber(data);
 }
@@ -170,6 +181,10 @@ bool GerberParserImpl::LoadGerber(const std::vector<char> &gerber_data) {
   gerber_ = std::make_shared<Gerber>();
   gerber_file_ = new GerberFile(gerber_data);
   const auto ret = ParseGerber();
+  if (!ret) {
+    error_line_ = gerber_file_->line_number_;
+    gerber_.reset();
+  }
   delete gerber_file_;
   gerber_file_ = nullptr;
 

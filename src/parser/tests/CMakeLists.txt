@@ -3,7 +3,6 @@
 
 file(GLOB_RECURSE
 	TestSrc
-	"${CMAKE_CURRENT_SOURCE_DIR}/permission/*.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/gerber_parser/*.cpp"
 )
 file(GLOB_RECURSE
@@ -24,11 +23,10 @@ target_include_directories(
 )
 target_link_libraries(
 	TestGerberParser PRIVATE
-	license
 	gtest
 	gtest_main
 )
-target_compile_definitions(TestGerberParser PRIVATE TestData="${CMAKE_CURRENT_SOURCE_DIR}/test_data/gerber/" LicenseData="${CMAKE_CURRENT_SOURCE_DIR}/test_data/license/" GerberApi=)
+target_compile_definitions(TestGerberParser PRIVATE TestData="${CMAKE_CURRENT_SOURCE_DIR}/test_data/gerber/" GerberApi=)
 
 source_group(TREE ${PROJECT_SOURCE_DIR}/tests FILES ${TestSrc})
 source_group(TREE ${PROJECT_SOURCE_DIR}/src FILES ${SourceFiles})

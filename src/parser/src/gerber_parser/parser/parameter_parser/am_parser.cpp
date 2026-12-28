@@ -38,6 +38,7 @@ bool AmParser::Run() {
       } else {
         Log::log_ << "Line " << gerber_parser_.gerber_file_->line_number_
                   << " - Error: Invalid aperture macro";
+        return false;
       }
       return true;
     }

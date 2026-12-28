@@ -16,6 +16,7 @@ public:
     GerberParser(const std::vector<char> &gerber_data);
     ~GerberParser();
 
+    unsigned ErrorLine() const;
     std::string FileName() const;
     std::shared_ptr<Gerber> GetGerber() const;
 };

@@ -311,7 +311,8 @@ bool AdParser::AperturePolygon(int code) {
 }
 
 bool AdParser::Add(Aperture *aperture) {
-  if (aperture->Code() >= 3000) {  // NOLINT
+  std::unique_ptr<Aperture> owner(aperture);
+  if (aperture->Code() < 10 || aperture->Code() >= 3000) {  // NOLINT
     Log::log_ << "Line " << gerber_parser_.gerber_file_->line_number_
               << " - Error: Aperture code out of range: D" << aperture->Code()
               << "\n";
@@ -325,5 +326,6 @@ bool AdParser::Add(Aperture *aperture) {
   }
 
   gerber_parser_.SetAperture(aperture->Code(), aperture);
+  owner.release();
   return true;
 }

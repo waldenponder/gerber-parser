@@ -40,7 +40,7 @@ class Aperture {
 
   int Code() const;
 
-  enum ApertureType { tCircle, tMacro, tObround, tPolygon, tRectangle };
+  enum ApertureType { tCircle, tMacro, tObround, tPolygon, tRectangle, tBlock };
 
   virtual ApertureType Type() const = 0;
 

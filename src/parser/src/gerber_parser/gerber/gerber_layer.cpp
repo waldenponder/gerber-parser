@@ -18,6 +18,11 @@ GerberLayer::GerberLayer(GerberLayer *previous_layer, UnitType::Type unit)
 
   if (previous_layer) {
     SetName(previous_layer->name_);
+    block = previous_layer->block;
+    mirror_x = previous_layer->mirror_x;
+    mirror_y = previous_layer->mirror_y;
+    rotation = previous_layer->rotation;
+    scale = previous_layer->scale;
 
     count_x_ = previous_layer->count_x_;
     count_y_ = previous_layer->count_y_;

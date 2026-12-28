@@ -17,8 +17,7 @@ bool MCodeParser::Run() {
   switch (code) {
     case 0:  // Program stop
     case 1:  // Optional stop
-      Log::log_ << "Line " << gerber_parser_.gerber_file_->line_number_
-                << " - Warning: Deprecated code: M" << code;
+      return false;
     case 2:  // End of program
       if (gerber_parser_.current_layer_) {
         gerber_parser_.plotter_->SetExposure(geOff);

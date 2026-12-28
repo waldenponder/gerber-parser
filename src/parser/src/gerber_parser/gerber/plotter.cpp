@@ -32,6 +32,11 @@ Plotter::Plotter(GerberLayer &layer, std::shared_ptr<Plotter> old_plotter)
   }
 }
 
+Plotter::~Plotter() {
+  delete outline_;
+  delete stroke_;
+}
+
 void Plotter::OutlineBegin(unsigned line_number) {
   exposure_ = geOff;
   Move(line_number);

@@ -1,24 +1,35 @@
 {
   "version": 2,
-  "cmakeMinimumRequired": { "major": 3, "minor": 20, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 20,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "default",
-      "displayName": "Default (vcpkg manifest)",
-      "generator": "Unix Makefiles",
+      "displayName": "C++17 document libraries",
+      "generator": "Ninja",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
-        "BUILD_TESTS": "ON",
-        "BUILD_EXAMPLES": "ON",
-        "BUILD_TESTING": "OFF"
+        "CMAKE_BUILD_TYPE": "Release",
+        "GERBER_BUILD_TESTS": "ON"
       }
     }
   ],
   "buildPresets": [
-    { "name": "default", "configurePreset": "default" }
+    {
+      "name": "default",
+      "configurePreset": "default"
+    }
   ],
   "testPresets": [
-    { "name": "default", "configurePreset": "default", "output": { "outputOnFailure": true } }
+    {
+      "name": "default",
+      "configurePreset": "default",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
   ]
 }

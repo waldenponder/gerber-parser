@@ -27,8 +27,9 @@ std::shared_ptr<GerberMacro> GerberMacroParser::Parse()
         return nullptr;
     }
 
-    while (Primitive())
+    while (!gerber_file_->SkipWhiteSpace())
     {
+        if (!Primitive()) return nullptr;
         if (gerber_file_->EndOfFile() || gerber_file_->GetChar() != '*')
         {
             return nullptr;

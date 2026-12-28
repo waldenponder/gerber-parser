@@ -37,6 +37,10 @@ public:
     UnitType::Type GetUnit() const;
     void SetUnit(UnitType::Type type);
 
+    int block = 0;
+    bool mirror_x = false, mirror_y = false;
+    double rotation = 0, scale = 1;
+
     // Step-and-Repeat
     int count_x_, count_y_;
     double step_x_, step_y_;

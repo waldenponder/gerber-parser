@@ -12,5 +12,5 @@ bool IfParser::Run() {
             << " - Error: IncludeFile not implemented";
 
   gerber_parser_.start_of_layer_ = false;
-  return gerber_parser_.gerber_file_->QueryCharUntilEnd('%');
+  return false;
 }

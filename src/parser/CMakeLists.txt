@@ -30,7 +30,6 @@ set(JSON_BuildTests OFF)
 set(JSON_Install OFF)
 set(JSON_ImplicitConversions OFF)
 option(BUILD_TESTS OFF)
-add_subdirectory(3rdparty/license)
 add_subdirectory(src)
 
 if(BUILD_TESTS)

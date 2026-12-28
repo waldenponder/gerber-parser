@@ -88,11 +88,9 @@ int Stroke::Draw(Engine &engine) {
   for (auto &each : items_) {
     switch (each->type_) {
       case Primitive::cBeginLine:
-        if (aperture_->SolidCircle()) {
+        if (aperture_->SolidCircle() || aperture_->SolidRectangle()) {
           engine.MoveTo(
               std::make_pair(each->start_.first, each->start_.second));
-        } else if (aperture_->SolidRectangle()) {
-          engine.CachePoint(each->start_);
         } else {
           Log::log_ << "Error: Only solid circular or rectangular apertures "
                        "can be used for paths";
@@ -101,15 +99,9 @@ int Stroke::Draw(Engine &engine) {
         break;
 
       case Primitive::cLine:
-        if (aperture_->SolidCircle()) {
+        if (aperture_->SolidCircle() || aperture_->SolidRectangle()) {
           engine.LineTo(
               std::make_pair(each->start_.first, each->start_.second));
-        } else if (aperture_->SolidRectangle()) {
-          DrawRectLine(engine, engine.CachedPoint().first,
-                       engine.CachedPoint().second, each->start_.first,
-                       each->start_.second, aperture_->BBox().Width(),
-                       aperture_->BBox().Height());
-          engine.CachePoint(each->start_);
         } else {
           Log::log_ << "Error: Only solid circular or rectangular apertures "
                        "can be used for paths";
@@ -127,77 +119,13 @@ int Stroke::Draw(Engine &engine) {
   return 0;
 }
 
-BoundBox Stroke::BBox() const { return BBox(); }
-
-void Stroke::DrawRectLine(Engine &engine, double x1, double y1, double x2,
-                          double y2, double w, double h) {
-  w /= 2.0;
-  h /= 2.0;
-
-  std::vector<std::pair<double, double>> pts;
-
-  if (x2 > x1) {
-    if (y2 > y1) {
-      pts.push_back({x1 - w, y1 - h});
-      pts.push_back({x1 + w, y1 - h});
-      pts.push_back({x2 + w, y2 - h});
-      pts.push_back({x2 + w, y2 + h});
-      pts.push_back({x2 - w, y2 + h});
-      pts.push_back({x1 - w, y1 + h});
-    } else if (y1 > y2) {
-      pts.push_back({x1 - w, y1 - h});
-      pts.push_back({x2 - w, y2 - h});
-      pts.push_back({x2 + w, y2 - h});
-      pts.push_back({x2 + w, y2 + h});
-      pts.push_back({x1 + w, y1 + h});
-      pts.push_back({x1 - w, y1 + h});
-    } else {  // y1 = y2
-      pts.push_back({x1 - w, y1 - h});
-      pts.push_back({x2 + w, y2 - h});
-      pts.push_back({x2 + w, y2 + h});
-      pts.push_back({x1 - w, y1 + h});
-    }
-  } else if (x1 > x2) {
-    if (y2 > y1) {
-      pts.push_back({x2 - w, y2 - h});
-      pts.push_back({x1 - w, y1 - h});
-      pts.push_back({x1 + w, y1 - h});
-      pts.push_back({x1 + w, y1 + h});
-      pts.push_back({x2 + w, y2 + h});
-      pts.push_back({x2 - w, y2 + h});
-    } else if (y1 > y2) {
-      pts.push_back({x2 - w, y2 - h});
-      pts.push_back({x2 + w, y2 - h});
-      pts.push_back({x1 + w, y1 - h});
-      pts.push_back({x1 + w, y1 + h});
-      pts.push_back({x1 - w, y1 + h});
-      pts.push_back({x2 - w, y2 + h});
-    } else {  // y1 = y2
-      pts.push_back({x2 - w, y2 - h});
-      pts.push_back({x1 + w, y1 - h});
-      pts.push_back({x1 + w, y1 + h});
-      pts.push_back({x2 - w, y2 + h});
-    }
-  } else {  // x1 = x2
-    if (y2 > y1) {
-      pts.push_back({x1 - w, y1 - h});
-      pts.push_back({x1 + w, y1 - h});
-      pts.push_back({x2 + w, y2 + h});
-      pts.push_back({x2 - w, y2 + h});
-    } else {  // y1 >= y2
-      pts.push_back({x2 - w, y2 - h});
-      pts.push_back({x2 + w, y2 - h});
-      pts.push_back({x1 + w, y1 + h});
-      pts.push_back({x1 - w, y1 + h});
-    }
-  }
-
-  if (!pts.empty()) {
-    engine.MoveTo(pts[0]);
-    for (int i = 0; i < pts.size(); ++i) {
-      engine.LineTo(pts[i]);
-    }
-  }
+BoundBox Stroke::BBox() const {
+  double x = 0, y = 0;
+  BoundBox path;
+  for (auto *item : items_) path.Update(item->BBox(x, y));
+  auto tool = aperture_->BBox();
+  return {path.Left() + tool.Left(), path.Right() + tool.Right(),
+          path.Top() + tool.Top(), path.Bottom() + tool.Bottom()};
 }
 
 Outline::Outline(bool fill) : Composite(Primitive::cOutline), fill_(fill) {}

@@ -12,6 +12,8 @@ GerberParser::~GerberParser()
     delete impl_;
 }
 
+unsigned GerberParser::ErrorLine() const { return impl_->ErrorLine(); }
+
 std::string GerberParser::FileName() const { return impl_->FileName(); }
 
 std::shared_ptr<Gerber> GerberParser::GetGerber() const

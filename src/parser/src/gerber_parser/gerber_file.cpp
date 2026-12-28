@@ -5,7 +5,7 @@ GerberFile::GerberFile(const std::vector<char> &data)
 {
     buffer_ = data;
     pointer_ = 0;
-    line_number_ = 0;
+    line_number_ = 1;
 }
 
 bool GerberFile::EndOfFile()
@@ -15,7 +15,7 @@ bool GerberFile::EndOfFile()
 
 bool GerberFile::MoreThanLastOne() const
 {
-    return pointer_ < buffer_.size() - 1;
+    return pointer_ + 1 < buffer_.size();
 }
 
 bool GerberFile::SkipWhiteSpace()
@@ -41,17 +41,17 @@ bool GerberFile::SkipWhiteSpace()
 
 char GerberFile::GetChar()
 {
-    return buffer_[pointer_++];
+    return EndOfFile() ? '\0' : buffer_[pointer_++];
 }
 
 char GerberFile::PeekChar()
 {
-    return buffer_[pointer_];
+    return EndOfFile() ? '\0' : buffer_[pointer_];
 }
 
 char GerberFile::PeekNextChar()
 {
-    return buffer_[pointer_ + 1];
+    return MoreThanLastOne() ? buffer_[pointer_ + 1] : '\0';
 }
 
 bool GerberFile::QueryCharUntilNotWhiteSpace(char c)
@@ -87,12 +87,14 @@ bool GerberFile::GetInteger(int &integer)
     SkipWhiteSpace();
 
     bool negative = GetSign();
+    const auto digits = pointer_;
     integer = 0;
     while (pointer_ < buffer_.size())
     {
         const char cur_char = buffer_[pointer_];
         if (IsNumber(cur_char))
         {
+            if (integer > (2147483647 - (cur_char - '0')) / 10) return false;
             integer *= 10; // NOLINT
             integer += cur_char - '0';
             pointer_++;
@@ -104,7 +106,7 @@ bool GerberFile::GetInteger(int &integer)
                 integer *= -1;
             }
 
-            return (pointer_ > i);
+            return pointer_ > digits;
         }
     }
 
@@ -127,6 +129,7 @@ bool GerberFile::GetFloat(double &number)
         auto cur_char = buffer_[pointer_];
         if (IsNumber(cur_char))
         {
+            if (integer > (2147483647 - (cur_char - '0')) / 10) return false;
             integer *= 10; // NOLINT
             integer += cur_char - '0';
             pointer_++;
@@ -174,6 +177,7 @@ bool GerberFile::GetFloat(double &number)
 
 bool GerberFile::GetSign()
 {
+    if (EndOfFile()) return false;
     if (buffer_[pointer_] == '-')
     {
         pointer_++;
@@ -234,7 +238,7 @@ bool GerberFile::GetCoordinate(double &number, int integer, int decimal, bool om
 
             if (n == 0)
             {
-                Log::log_ << "Line " << line_number_ << " - Warning: Ignoring ill-formed coordinate";
+                return false;
             }
 
             return true;
