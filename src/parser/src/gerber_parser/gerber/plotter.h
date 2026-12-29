@@ -2,6 +2,7 @@
 #include "gerber/gerber_enums.h"
 
 #include <memory>
+#include "gerber_parser/attributes.h"
 
 class Aperture;
 class Outline;
@@ -13,6 +14,8 @@ class Plotter
 public:
     Plotter(GerberLayer &layer, std::shared_ptr<Plotter> old_plotter);
     ~Plotter();
+    AttributeState attributes;
+    void FinishStroke(unsigned line) { if (stroke_) Move(line); }
     bool InRegion() const { return outline_ != nullptr; }
     bool CanDraw() const { return outline_ || current_aperture_; }
     bool CanFlash() const { return !outline_ && current_aperture_; }
@@ -34,12 +37,13 @@ public:
 
     double x_, y_, i_, j_;
     bool multi_quadrant_;
+    bool invalidArc = false;
 
 private:
     void Move(unsigned line_number);
-    void DrawLine();
+    void DrawLine(unsigned line);
     void DrawArc();
-    void DrawFlash();
+    void DrawFlash(unsigned line);
 
     double GetAngle(
         double x1, double y1, // Start, relative to center

@@ -98,7 +98,7 @@ void GerberLayer::Add(Primitive *primitive) {
   primitives_.emplace_back(primitive);
 }
 
-std::vector<Primitive *> GerberLayer::Primitives() const { return primitives_; }
+const std::vector<Primitive *> &GerberLayer::Primitives() const { return primitives_; }
 
 void GerberLayer::ConvertStrokesToFills() {
   StrokesToFillsConverter converter(*this);

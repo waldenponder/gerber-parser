@@ -1,6 +1,7 @@
 #pragma once
 #include "gerber_parser/bound_box.h"
 #include <vector>
+#include "gerber_parser/attributes.h"
 
 class Aperture;
 class Engine;
@@ -23,9 +24,12 @@ class Primitive {
     cFlash
   };
 
+  AttributeSnapshot objectAttributes, regionAttributes;
+  unsigned sourceLine = 0;
   Primitive(Type type);
   virtual ~Primitive();
 
+  virtual bool Exposed() const { return true; }
   virtual int Draw(Engine &engine) = 0;
   virtual BoundBox BBox() const = 0;
 
@@ -60,6 +64,8 @@ class Circle : public Single {
 
   int Draw(Engine &engine) override;
   BoundBox BBox() const override;
+
+  bool Exposed() const override { return fill_; }
 
  private:
   bool fill_;
@@ -111,6 +117,7 @@ class Composite : public Primitive {
 
   class ArcItem : public Item {
    public:
+    bool hasEndpoint = false;
     ArcItem(double x, double y, double angle);
 
     int Draw(Engine &engine) override;
@@ -145,6 +152,8 @@ class Outline : public Composite {
 
   int Draw(Engine &engine) override;
   BoundBox BBox() const override;
+
+  bool Exposed() const override { return fill_; }
 
  private:
   bool fill_;

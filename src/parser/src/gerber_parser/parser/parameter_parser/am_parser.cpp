@@ -34,6 +34,9 @@ bool AmParser::Run() {
       auto macro = parser->Parse();
 
       if (macro) {
+        auto &file = *gerber_parser_.gerber_file_;
+        gerber_parser_.gerber_->macros[name] =
+            std::string(file.buffer_.data() + j, file.pointer_ - j);
         param_parser_.Add(macro);
       } else {
         Log::log_ << "Line " << gerber_parser_.gerber_file_->line_number_

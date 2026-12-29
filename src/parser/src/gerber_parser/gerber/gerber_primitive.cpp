@@ -205,7 +205,8 @@ Composite::ArcItem::ArcItem(double x, double y, double angle)
 int Composite::ArcItem::Draw(Engine &engine) {
   const auto x = start_.first;
   const auto y = start_.second;
-  DrawArcScaled(engine, x, y, angle_);
+  if (!engine.ArcTo(start_, angle_, hasEndpoint ? &end_ : nullptr))
+    DrawArcScaled(engine, x, y, angle_);
   return 0;
 }
 

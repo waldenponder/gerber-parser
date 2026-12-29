@@ -109,15 +109,8 @@ bool GerberMacroParser::Primitive()
 
 bool GerberMacroParser::Comment()
 {
-    while (!gerber_file_->EndOfFile())
-    {
-        if (gerber_file_->GetChar() == '*')
-        {
-            return true;
-        }
-    }
-
-    return false;
+    // Parse() consumes the delimiter for every macro statement.
+    return gerber_file_->QueryCharUntilEnd('*');
 }
 
 bool GerberMacroParser::ParserModifier(std::shared_ptr<PrimitiveItem> item, int modifier_count, int j_value)
@@ -187,35 +180,18 @@ bool GerberMacroParser::Outline()
         return false;
     }
 
-    int exposure = 0;
-    auto ret = gerber_file_->GetInteger(exposure);
-    if (!ret)
-    {
-        Log::log_ << "Error: Integer exposure expected";
-        return false;
-    }
-
-    if (gerber_file_->EndOfFile() || gerber_file_->GetChar() != ',')
-    {
-        return false;
-    }
+    auto exposure = Modifier();
+    if (!exposure || gerber_file_->GetChar() != ',') return false;
 
     int n = 0;
-    ret = gerber_file_->GetInteger(n);
-    if (!ret)
-    {
-        Log::log_ << "Error: Integer number of outline points expected";
-        return false;
-    }
+    if (!gerber_file_->GetInteger(n) || n < 3 || n > 5000) return false;
 
     const auto modifier_count = 5 + 2 * n;
 
     auto item = std::make_shared<OutlinePrimitiveItem>();
     item->modifiers_ = std::vector<std::shared_ptr<OperatorItem>>(modifier_count);
 
-    item->modifiers_[0] = std::make_shared<OperatorItem>(nullptr, nullptr, OperatorItem::kLiteral);
-    item->modifiers_[0]->Value = macro_->exposure_;
-
+    item->modifiers_[0] = exposure;
     item->modifiers_[1] = std::make_shared<OperatorItem>(nullptr, nullptr, OperatorItem::kLiteral);
     item->modifiers_[1]->Value = n;
     macro_->Add(item);
@@ -253,7 +229,7 @@ bool GerberMacroParser::Assignment()
 {
     int index = 0;
     auto ret = gerber_file_->GetInteger(index);
-    if (!ret)
+    if (!ret || index < 1 || index > 65535)
     {
         return false;
     }

@@ -25,10 +25,16 @@ bool GerberFile::SkipWhiteSpace()
         switch (buffer_[pointer_])
         {
         case '\n':
-            line_number_++;
+            ++line_number_;
+            ++pointer_;
+            break;
+        case '\r':
+            ++line_number_;
+            ++pointer_;
+            if (PeekChar() == '\n') ++pointer_;
+            break;
         case ' ':
         case '\t':
-        case '\r':
             pointer_++;
             break;
         default:

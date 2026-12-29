@@ -1,6 +1,8 @@
 #pragma once
 
 #include <string>
+#include <map>
+#include "gerber_parser/attributes.h"
 #include <vector>
 
 #include "gerber_parser/bound_box.h"
@@ -31,6 +33,10 @@ public:
 
     ~Gerber();
 
+    std::vector<std::string> warnings;
+    GerberAttributes fileAttributes;
+    std::map<int, AttributeSnapshot> toolAttributes;
+    std::map<std::string, std::string> macros;
     bool negative_{false};
     bool IsNegative() const;
 

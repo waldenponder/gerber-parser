@@ -2,7 +2,7 @@
 #include <iostream>
 
 Log Log::log_;
-bool Log::enable_ = true;
+thread_local bool Log::enable_ = true;
 
 Log& Log::operator << (const std::string& str) {
     if (enable_) {

@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <memory>
+#include "attributes.h"
 
 class Parser;
 class Gerber;
@@ -17,6 +18,7 @@ private:
     unsigned error_line_ = 0;
     GerberFile *gerber_file_;
     GerberLayer *current_layer_;
+    bool motionPending_ = false;
     bool start_of_layer_{false};
 
     std::shared_ptr<Gerber> gerber_;
@@ -25,6 +27,7 @@ private:
     // Parameters Variables and Structures:
     struct FORMAT
     {
+        bool incremental = false;
         bool omit_trailing_zeroes_{false};
         int XInteger{0};
         int XDecimal{0};
@@ -33,6 +36,7 @@ private:
     };
     FORMAT format_;
 
+    AttributeState attributes_;
     std::vector<int> blocks_;
     bool ApertureCommand(const std::string &code);
     void Init();

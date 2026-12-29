@@ -24,11 +24,11 @@ bool FsParser::Run() {
         break;
 
       case 'A':
-        incremental_ = false;
+        gerber_parser_.format_.incremental = false;
         break;
 
       case 'I':
-        incremental_ = true;
+        gerber_parser_.format_.incremental = true;
         break;
 
       case 'N':

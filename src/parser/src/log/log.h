@@ -12,5 +12,5 @@ public:
     static Log log_;
     
 private:
-    static bool enable_;
+    static thread_local bool enable_;
 };

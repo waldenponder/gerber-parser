@@ -33,18 +33,9 @@ Aperture::ApertureType PolygonAperture::Type() const {
 void PolygonAperture::RenderAperture() {
   outline_ = new Outline();
 
-  // Get Rotation in range [0; 360)
-  while (rotation_ < 0.0) {
-    rotation_ += 360;  // NOLINT
-  }
-
-  while (rotation_ >= 360.0) {  // NOLINT
-    rotation_ -= 360;           // NOLINT
-  }
-
   auto r = dimension_x_ / kTwo;
   auto da = kTwo * kPi / side_count_;
-  auto rot = rotation_ * kPi / 180.0;  // NOLINT
+  auto rot = std::fmod(rotation_, 360.) * kPi / 180.0;  // NOLINT
   auto lim = kTwo * kPi - da / kTwo;
 
   auto item =

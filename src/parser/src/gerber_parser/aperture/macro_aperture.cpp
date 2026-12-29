@@ -8,7 +8,7 @@ constexpr double kTwo = 2.0;
 MacroAperture::MacroAperture(
     int code,
     const std::shared_ptr<GerberMacro> &macro,
-    const std::vector<double> &modifier) : Aperture(code)
+    const std::vector<double> &modifier) : Aperture(code), name(macro->Name()), arguments(modifier)
 {
     primitives_ = macro->Render(modifier);
 }

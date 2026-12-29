@@ -7,10 +7,11 @@ class ParameterParser;
 
 class AtParser : public PParser {
  public:
-  AtParser(GerberParserImpl& gerber, ParameterParser& param_parser);
+  AtParser(GerberParserImpl& gerber, char domain)
+      : gerber_parser_(gerber), domain_(domain) {}
   bool Run() override;
 
  private:
   GerberParserImpl& gerber_parser_;
-  ParameterParser& param_parser_;
+  char domain_;
 };

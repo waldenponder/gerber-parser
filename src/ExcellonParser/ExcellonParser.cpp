@@ -1,10 +1,12 @@
 #include "ExcellonParser.h"
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <fstream>
 #include <optional>
 #include <stdexcept>
 #include <cctype>
+#include <set>
 
 namespace gerber
 {
@@ -13,6 +15,7 @@ namespace
 using Doc = DrillDocument;
 using Point = Doc::Point;
 using Kind = Doc::Kind;
+using Plating = Doc::Plating;
 using View = std::string_view;
 void require(bool ok, const char *reason)
 {
@@ -70,8 +73,25 @@ struct Reader
     size_t line = 0;
     // LZ retains leading zeros, so omitted digits belong on the right.
     bool units = false, header = false, ended = false, down = false, incremental = false;
+    bool fixedFormat = false, fixedSuppression = false, hasFileFunction = false;
+    bool tableOnly = false;
+    Plating currentPlating = Plating::Unknown;
+    std::set<int> definedHere;
     int tool = 0, mode = 5;
+    Doc::Compensation compensation = Doc::Compensation::Off;
+    bool startsRoute = false;
     Point pos{0, 0};
+    void configure(const DrillParseOptions &options)
+    {
+        if (options.inches) setUnits(*options.inches, {});
+        if (options.format) format(options.format->first, options.format->second);
+        if (options.leadingZerosPresent) suppression(*options.leadingZerosPresent);
+        for (const auto &[id, diameter] : options.externalTools)
+        {
+            require(id > 0 && diameter >= 2 && diameter < 10000000000LL, "Invalid external tool");
+            doc.tools.emplace(id, diameter);
+        }
+    }
     double factor() const
     {
         return doc.inches ? 25400000. : Doc::perMm;
@@ -79,30 +99,42 @@ struct Reader
     void format(int a, int b)
     {
         require(a >= 1 && a <= 7 && b >= 0 && b <= 8, "Invalid coordinate format");
+        require((!fixedFormat && doc.cuts.empty()) || (doc.integerDigits == a && doc.decimalDigits == b),
+                "Conflicting drill formats");
+        fixedFormat = true;
         doc.integerDigits = a;
         doc.decimalDigits = b;
+    }
+    void suppression(bool leadingPresent)
+    {
+        require((!fixedSuppression && doc.cuts.empty()) || doc.leadingZerosPresent == leadingPresent,
+                "Conflicting zero suppression");
+        fixedSuppression = true;
+        doc.leadingZerosPresent = leadingPresent;
     }
     void setUnits(bool inch, View s)
     {
         require(!units || doc.inches == inch, "Unit change within drill file");
         units = true;
         doc.inches = inch;
-        if (!doc.integerDigits)
-            format(inch ? 2 : 3, inch ? 4 : 3);
+        if (!fixedFormat)
+        {
+            doc.integerDigits = inch ? 2 : 3;
+            doc.decimalDigits = inch ? 4 : 3;
+        }
         while (!s.empty())
         {
             require(take(s, ","), "Invalid unit declaration");
-            if (take(s, "LZ"))
-                doc.leadingZerosPresent = true;
-            else if (take(s, "TZ"))
-                doc.leadingZerosPresent = false;
+            auto field = s.substr(0, s.find(','));
+            s.remove_prefix(field.size());
+            if (field == "LZ") suppression(true);
+            else if (field == "TZ") suppression(false);
             else
             {
-                auto dot = s.find('.');
-                require(dot != View::npos && s.find_first_not_of("0.") == View::npos && s.rfind('.') == dot,
+                auto dot = field.find('.');
+                require(dot != View::npos && field.find_first_not_of("0.") == View::npos && field.rfind('.') == dot,
                         "Invalid unit format");
-                format(int(dot), int(s.size() - dot - 1));
-                break;
+                format(int(dot), int(field.size() - dot - 1));
             }
         }
     }
@@ -120,14 +152,25 @@ struct Reader
         require(std::abs(value) * factor() < 1e12, "Coordinate out of range");
         return std::llround(value * factor());
     }
+    void setToolPlating(int id)
+    {
+        if (currentPlating == Plating::Unknown) return;
+        require(doc.plating == Plating::Unknown || doc.plating == currentPlating, "Plating conflicts with file");
+        auto entry = doc.toolPlating.emplace(id, currentPlating);
+        require(entry.second || entry.first->second == currentPlating, "Conflicting tool plating");
+    }
     void select(View s)
     {
         require(!down, "Tool change while cutting");
         int t = integer(s);
         if (s.empty())
         {
+            require(!tableOnly, "Missing diameter in external tool table");
             if (header)
+            {
+                if (t != 0) setToolPlating(t);
                 return;
+            }
             require(t == 0 || doc.tools.count(t), "Undefined drill tool");
             tool = t;
             return;
@@ -142,13 +185,21 @@ struct Reader
             {
                 require(units && t > 0 && value * factor() >= 2 && value * factor() < 1e10,
                         "Invalid drill diameter or units");
-                require(doc.tools.emplace(t, std::llround(value * factor())).second, "Duplicate drill tool");
+                require(definedHere.insert(t).second, "Duplicate drill tool");
+                const auto diameter = std::llround(value * factor());
+                auto entry = doc.tools.emplace(t, diameter);
+                require(entry.second || entry.first->second == diameter, "External tool diameter conflict");
+                setToolPlating(t);
                 defined = true;
             }
             else
                 require(key == 'F' || key == 'S' || key == 'B' || key == 'H', "Unsupported tool parameter");
         }
-        require(defined, "Missing drill diameter");
+        if (!defined)
+        {
+            require(!tableOnly && doc.tools.count(t), "Missing drill diameter");
+            setToolPlating(t);
+        }
         if (!header)
             tool = t;
     }
@@ -211,12 +262,40 @@ struct Reader
     {
         require(tool != 0, "No drill tool selected");
         require((kind != Kind::Slot && kind != Kind::Line) || end != pos, "Zero length cut");
-        doc.cuts.push_back({kind, tool, kind == Kind::Hole ? end : pos, end, center, line});
+        doc.cuts.push_back({kind, tool, kind == Kind::Hole ? end : pos, end, center, line,
+                            (kind == Kind::Hole || kind == Kind::Slot) ? Doc::Compensation::Off : compensation,
+                            startsRoute});
+        startsRoute = false;
         pos = end;
+    }
+    // R counts additional hits, and its pitch is incremental even in G90.
+    void repeat(View s)
+    {
+        const int count = integer(s);
+        require(count >= 1 && count <= 9999 && doc.cuts.size() + count <= 1000000, "Invalid repeat count");
+        require(mode == 5 && !down && tool && !doc.cuts.empty() && doc.cuts.back().kind == Kind::Hole &&
+                    doc.cuts.back().tool == tool && doc.cuts.back().end == pos, "Repeat requires a preceding hole");
+        const auto w = words(s);
+        Point step(w.x.value_or(0), w.y.value_or(0));
+        require(s.empty() && !w.arc() && step != Point(0, 0), "Invalid repeat pitch");
+        for (int i = 0; i < count; ++i)
+        {
+            const auto end = pos + step;
+            require(std::abs(end.x) < 1000000000000LL && std::abs(end.y) < 1000000000000LL,
+                    "Repeat position out of range");
+            cut(Kind::Hole, end);
+        }
     }
     // A G85 record can include both the initial positioning move and the slot endpoint.
     void motion(View s)
     {
+        if (s == "G40" || s == "G41" || s == "G42")
+        {
+            require(!down, "Changing cutter compensation while cutting");
+            compensation = s == "G40" ? Doc::Compensation::Off :
+                           s == "G41" ? Doc::Compensation::Left : Doc::Compensation::Right;
+            return;
+        }
         while (s.substr(0, 3) != "G85" && take(s, "G"))
         {
             int g = integer(s);
@@ -226,6 +305,7 @@ struct Reader
             {
                 require(g <= 3 || g == 5, "Unsupported G code");
                 require(!down || (g >= 1 && g <= 3), "Rapid or drill mode while cutting");
+                if (g == 0 || g == 5) compensation = Doc::Compensation::Off;
                 mode = g;
             }
             if (s.empty())
@@ -262,8 +342,70 @@ struct Reader
             cut(mode == 2 ? Kind::Clockwise : Kind::Counterclockwise, end, arcCenter(end, w));
         }
     }
+    static Plating platingOf(View value)
+    {
+        if (value == "PLATED" || value == "PTH") return Plating::Plated;
+        if (value == "NONPLATED" || value == "NON_PLATED" || value == "NON-PLATED" || value == "NPTH")
+            return Plating::NonPlated;
+        return Plating::Unknown;
+    }
+    void layers(int from, int to)
+    {
+        require(from > 0 && to > 0 && from != to, "Invalid drill layer pair");
+        // Some backdrills start at the bottom, so the order is significant.
+        require(!doc.startLayer || (doc.startLayer == from && doc.endLayer == to), "Conflicting drill layers");
+        doc.startLayer = from;
+        doc.endLayer = to;
+    }
+    void attribute(View s)
+    {
+        if (!s.empty() && s.back() == '*') s.remove_suffix(1);
+        if (take(s, "TF.FILEFUNCTION,"))
+        {
+            require(!hasFileFunction, "Duplicate drill file function");
+            hasFileFunction = true;
+            auto type = s.substr(0, s.find(','));
+            doc.plating = platingOf(type);
+            require(doc.plating != Plating::Unknown || type == "MIXEDPLATING" || type == "XPLATED",
+                    "Invalid drill file function");
+            s.remove_prefix(type.size());
+            require(take(s, ","), "Missing drill layer pair");
+            int from = integer(s);
+            require(take(s, ","), "Missing drill end layer");
+            layers(from, integer(s));
+            if (!s.empty())
+            {
+                require(take(s, ","), "Invalid drill layer pair");
+                auto subtype = platingOf(s.substr(0, s.find(',')));
+                require(subtype == Plating::Unknown || subtype == doc.plating, "Conflicting drill plating");
+            }
+        }
+        else if (take(s, "TA.APERFUNCTION,"))
+            currentPlating = platingOf(s.substr(0, s.find(',')));
+        else if (s == "TD" || s == "TD.APERFUNCTION")
+            currentPlating = Plating::Unknown;
+    }
     void command(View s)
     {
+        if (ended && !s.empty() && s.front() == ';') return;
+        if (take(s, ";#@!"))
+        {
+            attribute(s);
+            return;
+        }
+        if (take(s, ";TYPE="))
+        {
+            currentPlating = platingOf(s);
+            return;
+        }
+        if (take(s, ";LAYER_PAIR="))
+        {
+            int from = integer(s);
+            require(take(s, ":") || take(s, "-") || take(s, ","), "Invalid LAYER_PAIR");
+            layers(from, integer(s));
+            require(s.empty(), "Invalid LAYER_PAIR");
+            return;
+        }
         // KiCad reports its fixed format and suppression in a header comment.
         if (take(s, ";FORMAT={"))
         {
@@ -273,13 +415,14 @@ struct Reader
                 require(take(s, ":"), "Bad FORMAT");
                 format(a, integer(s));
             }
-            if (s.find("SUPPRESSTRAILING") != View::npos)
-                doc.leadingZerosPresent = true;
-            if (s.find("SUPPRESSLEADING") != View::npos)
-                doc.leadingZerosPresent = false;
+            if (s.find("/METRIC/") != View::npos) setUnits(false, {});
+            if (s.find("/INCH/") != View::npos) setUnits(true, {});
+            if (s.find("/INCREMENTAL/") != View::npos) incremental = true;
+            if (s.find("SUPPRESSTRAILING") != View::npos) suppression(true);
+            if (s.find("SUPPRESSLEADING") != View::npos) suppression(false);
             return;
         }
-        if (take(s, ";FILE_FORMAT="))
+        if (take(s, ";FILE_FORMAT=") || take(s, ";FILE_FORMAT:"))
         {
             int a = integer(s);
             require(take(s, ":"), "Bad FILE_FORMAT");
@@ -297,7 +440,10 @@ struct Reader
             header = true;
         }
         else if (s == "%" || s == "M95")
+        {
             header = false;
+            currentPlating = Plating::Unknown;
+        }
         else if (s == "M30" || s == "M00")
         {
             require(!header && !down, "Incomplete drill file");
@@ -316,22 +462,40 @@ struct Reader
         else if (header)
             require(s == "FMAT,2" || s == "VER,1" || s == "DETECT,ON" || s == "DETECT,OFF",
                     "Unsupported header command");
+        else if (tableOnly)
+            require(false, "Unexpected command in tool table");
+        else if (take(s, "R"))
+            repeat(s);
         else if (s == "M15")
         {
             require(tool && !down && mode != 5, "Invalid cutter down");
             down = true;
+            startsRoute = true;
         }
         else if (s == "M16" || s == "M17")
+        {
             down = false;
+            startsRoute = false;
+        }
         else
             motion(s);
     }
 };
-} // namespace
 
-DrillDocument ExcellonParser::parse(std::string_view data)
+std::string readBytes(const std::filesystem::path &file)
 {
-    Reader reader;
+    std::ifstream in(file, std::ios::binary);
+    if (!in)
+        throw std::runtime_error("Cannot open " + file.u8string());
+    std::string bytes{std::istreambuf_iterator<char>(in), {}};
+    if (in.bad())
+        throw std::runtime_error("Cannot read " + file.u8string());
+    return bytes;
+}
+
+void readCommands(Reader &reader, View data, const DrillParseOptions &options)
+{
+    reader.configure(options);
     take(data, "\xef\xbb\xbf");
     try
     {
@@ -349,25 +513,53 @@ DrillDocument ExcellonParser::parse(std::string_view data)
             bool crlf = data.substr(n, 2) == "\r\n";
             data.remove_prefix(n + (crlf ? 2 : 1));
         }
-        require(reader.ended, "Missing M30");
+        if (reader.tableOnly)
+            require(!reader.definedHere.empty(), "Empty tool table");
+        else
+            require(reader.ended, "Missing M30");
+        for (const auto &[id, diameter] : reader.doc.tools)
+        {
+            auto entry = reader.doc.toolPlating.emplace(id, reader.doc.plating);
+            require(reader.doc.plating == Plating::Unknown || reader.doc.plating == entry.first->second,
+                    "Conflicting file and tool plating");
+        }
+        // Only infer a file-wide value if every tool agrees and TF was absent.
+        const auto &plating = reader.doc.toolPlating;
+        if (!reader.hasFileFunction && !plating.empty() &&
+            std::all_of(plating.begin(), plating.end(),
+                        [&](const auto &t) { return t.second == plating.begin()->second; }))
+            reader.doc.plating = plating.begin()->second;
     }
     catch (const std::runtime_error &e)
     {
         throw std::runtime_error("Excellon line " + std::to_string(reader.line) + ": " + e.what());
     }
-    reader.doc.compose();
+}
+} // namespace
+
+std::map<int, int64_t> ExcellonParser::readToolTable(const std::filesystem::path &file, DrillParseOptions options)
+{
+    Reader reader;
+    reader.tableOnly = true;
+    require(options.externalTools.empty(), "Unexpected external tools while reading tool table");
+    readCommands(reader, readBytes(file), options);
+    return std::move(reader.doc.tools);
+}
+
+DrillDocument ExcellonParser::parse(std::string_view data, DrillParseOptions options)
+{
+    Reader reader;
+    readCommands(reader, data, options);
+    for (const auto &[tool, radius] : options.compensationRadii)
+        require(tool > 0 && radius >= 0 && radius < 10000000000LL, "Invalid cutter compensation radius");
+    reader.doc.compensationRadii = std::move(options.compensationRadii);
+    if (options.autoCompose) reader.doc.compose();
     return std::move(reader.doc);
 }
 
-DrillDocument ExcellonParser::read(const std::filesystem::path &file)
+DrillDocument ExcellonParser::read(const std::filesystem::path &file, DrillParseOptions options)
 {
-    std::ifstream in(file, std::ios::binary);
-    if (!in)
-        throw std::runtime_error("Cannot open " + file.u8string());
-    std::string bytes{std::istreambuf_iterator<char>(in), {}};
-    if (in.bad())
-        throw std::runtime_error("Cannot read " + file.u8string());
-    auto doc = parse(bytes);
+    auto doc = parse(readBytes(file), std::move(options));
     doc.source = file;
     return doc;
 }

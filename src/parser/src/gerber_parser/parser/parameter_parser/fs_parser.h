@@ -14,6 +14,4 @@ public:
 private:
 	GerberParserImpl& gerber_parser_;
 	ParameterParser& param_parser_;
-
-	bool incremental_{ false };
 };

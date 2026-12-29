@@ -41,6 +41,9 @@ void Plotter::OutlineBegin(unsigned line_number) {
   exposure_ = geOff;
   Move(line_number);
   outline_ = new Outline();
+  outline_->sourceLine = line_number;
+  outline_->objectAttributes = attributes.object;
+  outline_->regionAttributes = attributes.aperture;
 }
 
 void Plotter::OutlineEnd(unsigned line_number) {
@@ -53,7 +56,7 @@ void Plotter::OutlineEnd(unsigned line_number) {
 void Plotter::Do(unsigned line_number) {
   switch (exposure_) {
     case geOn:
-      DrawLine();
+      DrawLine(line_number);
       break;
 
     case geOff:
@@ -62,7 +65,7 @@ void Plotter::Do(unsigned line_number) {
 
     case geFlash:
       Move(line_number);
-      DrawFlash();
+      DrawFlash(line_number);
       exposure_ = geOff;
       break;
 
@@ -100,7 +103,17 @@ void Plotter::Move(unsigned line_number) {
   pre_y_ = first_y_;
 }
 
-void Plotter::DrawLine() {
+void Plotter::DrawLine(unsigned line) {
+  if (!multi_quadrant_ &&
+      (interpolation_ == giClockwiseCircular || interpolation_ == giCounterclockwiseCircular)) {
+    if (i_ < 0 || j_ < 0 || (i_ == 0 && j_ == 0)) {
+      invalidArc = true;
+      return;
+    }
+    // A coincident G74 endpoint denotes a zero-degree arc, unlike G75.
+    if (std::hypot(UnitType::Get_mm(x_, layer_.unit_) - pre_x_,
+                   UnitType::Get_mm(y_, layer_.unit_) - pre_y_) < 0.5e-6) return;
+  }
   if (!drawing_line_) {
     if (current_aperture_ && !outline_) {
       const auto bound_box = current_aperture_->BBox();
@@ -117,6 +130,8 @@ void Plotter::DrawLine() {
       outline_->items_.emplace_back(tmp);
     } else {
       stroke_ = new Stroke(current_aperture_);
+      stroke_->sourceLine = line;
+      stroke_->objectAttributes = attributes.object;
       stroke_->items_.emplace_back(tmp);
     }
 
@@ -125,7 +140,7 @@ void Plotter::DrawLine() {
   } else {
     if (pre_x_ == UnitType::Get_mm(x_, layer_.unit_) &&
         pre_y_ == UnitType::Get_mm(y_, layer_.unit_) && i_ == 0.0 &&
-        j_ == 0.0) {
+        j_ == 0.0 && interpolation_ == giLinear) {
       return;
     }
   }
@@ -217,73 +232,36 @@ void Plotter::DrawLine() {
 }
 
 void Plotter::DrawArc() {
-  double x1 = 0.0;
-  double y1 = 0.0;  // Start, relative to center
-  double x2 = 0.0;
-  double y2 = 0.0;  // End, relative to center
-  double x3 = 0.0;
-  double y3 = 0.0;  // Center
+  const double endX = UnitType::Get_mm(x_, layer_.unit_);
+  const double endY = UnitType::Get_mm(y_, layer_.unit_);
+  const double i = UnitType::Get_mm(i_, layer_.unit_);
+  const double j = UnitType::Get_mm(j_, layer_.unit_);
+  const double radius = std::hypot(i, j);
+  const bool full = std::hypot(endX - pre_x_, endY - pre_y_) < 0.5e-6;
+  invalidArc = true;
+  if (!(radius >= 0.5e-6 && radius < 1e6) || (full && !multi_quadrant_)) return;
 
-  if (multi_quadrant_) {
-    x1 = -UnitType::Get_mm(i_, layer_.unit_);
-    y1 = -UnitType::Get_mm(j_, layer_.unit_);
-
-    x3 = pre_x_ + UnitType::Get_mm(i_, layer_.unit_);
-    y3 = pre_y_ + UnitType::Get_mm(j_, layer_.unit_);
-
-    x2 = UnitType::Get_mm(x_, layer_.unit_) - x3;
-    y2 = UnitType::Get_mm(y_, layer_.unit_) - y3;
-  } else {
-    std::array<double, 4> i{};
-    std::array<double, 4> j{};
-
-    i[0] = UnitType::Get_mm(i_, layer_.unit_);
-    j[0] = UnitType::Get_mm(j_, layer_.unit_);
-    i[1] = -i[0];
-    j[1] = j[0];
-    i[2] = -i[0];
-    j[2] = -j[0];
-    i[3] = i[0];
-    j[3] = -j[0];
-
-    // Find the best match for the centre coordinates
-    // by minimising the error function.
-    int T = 0;
-    double Error = INFINITY;
-    for (int t = 0; t < 4; ++t) {
-      auto a = GetAngle(-i[t], -j[t],
-                        UnitType::Get_mm(x_, layer_.unit_) - pre_x_ - i[t],
-                        UnitType::Get_mm(y_, layer_.unit_) - pre_y_ - j[t]);
-      if (interpolation_ == giClockwiseCircular) {
-        if (a > 0.0) {
-          continue;
-        }
-      } else {  // CCW
-        if (a < 0.0) {
-          continue;
-        }
-      }
-
-      x2 = UnitType::Get_mm(x_, layer_.unit_) - pre_x_ - i[t];
-      y2 = UnitType::Get_mm(y_, layer_.unit_) - pre_y_ - j[t];
-      const auto error =
-          std::fabs((i[t] * i[t] + j[t] * j[t]) - (x2 * x2 + y2 * y2));
-      if (error < Error) {
-        T = t;
-        Error = error;
-      }
-    }
-
-    x3 = pre_x_ + i[T];
-    y3 = pre_y_ + j[T];
-
-    x1 = -i[T];
-    y1 = -j[T];
-    x2 = UnitType::Get_mm(x_, layer_.unit_) - x3;
-    y2 = UnitType::Get_mm(y_, layer_.unit_) - y3;
+  // G74 supplies unsigned offsets. Pick the best legal quadrant, never
+  // fall back to a candidate with the wrong direction or a major sweep.
+  double best = INFINITY, x3 = 0, y3 = 0, angle = 0;
+  for (int k = 0; k < (multi_quadrant_ ? 1 : 4); ++k) {
+    const double cx = pre_x_ + (k & 1 ? -i : i);
+    const double cy = pre_y_ + (k & 2 ? -j : j);
+    const double r = std::hypot(endX - cx, endY - cy);
+    const double error = std::abs(r - radius);
+    if (r < 0.5e-6 || error >= best || error > 0.005) continue;
+    double sweep = full ? (interpolation_ == giClockwiseCircular ? -360. : 360.)
+                        : GetAngle(pre_x_ - cx, pre_y_ - cy, endX - cx, endY - cy);
+    if (!full && std::abs(sweep) >= 360.) continue;
+    if (!multi_quadrant_ && std::abs(sweep) > 90.001) continue;
+    best = error;
+    x3 = cx;
+    y3 = cy;
+    angle = sweep;
   }
-
-  const auto angle = GetAngle(x1, y1, x2, y2);
+  if (!std::isfinite(best)) return;
+  invalidArc = false;
+  const double x1 = pre_x_ - x3, y1 = pre_y_ - y3;
   auto tmp = new Composite::ArcItem(x3, y3, angle);
   if (outline_) {
     outline_->items_.emplace_back(tmp);
@@ -291,6 +269,7 @@ void Plotter::DrawArc() {
     stroke_->items_.emplace_back(tmp);
   }
 
+  tmp->hasEndpoint = true;
   tmp->end_.first = pre_x_ = UnitType::Get_mm(x_, layer_.unit_);
   tmp->end_.second = pre_y_ = UnitType::Get_mm(y_, layer_.unit_);
 
@@ -326,8 +305,11 @@ void Plotter::DrawArc() {
   layer_.bound_box_.Update(left, right, top, bottom);
 }
 
-void Plotter::DrawFlash() {
-  layer_.Add(new Flash(pre_x_, pre_y_, current_aperture_));
+void Plotter::DrawFlash(unsigned line) {
+  auto *flash = new Flash(pre_x_, pre_y_, current_aperture_);
+  flash->sourceLine = line;
+  flash->objectAttributes = attributes.object;
+  layer_.Add(flash);
 
   if (current_aperture_) {
     const auto bound_box = current_aperture_->BBox();
@@ -343,33 +325,10 @@ double Plotter::GetAngle(double x1, double y1,  // Start, relative to center
   double a =
       (std::atan2(y2, x2) - std::atan2(y1, x1)) * 180.0 / kPi;  // [-360; 360]
 
-  if (interpolation_ == giClockwiseCircular) {  // CW
-    while (a >= 0.0) {
-      a -= 360.0;  // NOLINT
-    }
-
-    if (!multi_quadrant_ && a < -90.001) {  // NOLINT
-      a += 360;                             // NOLINT
-    }
-  } else {  // CCW
-    while (a <= 0.0) {
-      a += 360.0;  // NOLINT
-    }
-
-    if (!multi_quadrant_ && a > 90.001) {  // NOLINT
-      a -= 360;                            // NOLINT
-    }
+  if (interpolation_ == giClockwiseCircular) {
+    if (a >= 0.) a -= 360.;
+  } else if (a <= 0.) {
+    a += 360.;
   }
-
-  if (multi_quadrant_) {
-    if (std::fabs(a) < 0.001) {  // NOLINT
-      if (a >= 0.0) {            // NOLINT
-        a += 360;                // NOLINT
-      } else {
-        a -= 360;  // NOLINT
-      }
-    }
-  }
-
   return a;
 }

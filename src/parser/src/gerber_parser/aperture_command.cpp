@@ -48,6 +48,7 @@ bool GerberParserImpl::ApertureCommand(const std::string &code) {
           id >= 3000 || GetAperture(id) ||
           std::find(blocks_.begin(), blocks_.end(), id) != blocks_.end())
         return false;
+      gerber_->toolAttributes.emplace(id, attributes_.aperture);
       blocks_.push_back(id);
     }
     layer.block = blocks_.empty() ? 0 : blocks_.back();

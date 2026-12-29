@@ -10,6 +10,9 @@ public:
     Engine() = default;
 
     virtual std::pair<double, double> CurrentPos() const = 0;
+    // Return false to use the legacy cubic fallback.
+    virtual bool ArcTo(const std::pair<double, double> &, double,
+                       const std::pair<double, double> *) { return false; }
     virtual void CubicTo(const std::pair<double, double> &ctrl_pt1,
                          const std::pair<double, double> &ctrl_pt2,
                          const std::pair<double, double> &end_pt) = 0;

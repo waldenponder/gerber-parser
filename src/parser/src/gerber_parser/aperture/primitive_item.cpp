@@ -397,6 +397,7 @@ bool PolygonPrimitiveItem::Render(GerberMacro &macro) {
     macro.exposure_ = !macro.exposure_;
   }
 
+  if (!(modifier[1] >= 3 && modifier[1] <= 5000)) return false;
   int N = int(modifier[1]);
   double X = modifier[2];
   double Y = modifier[3];
@@ -455,23 +456,27 @@ bool MoirePrimitiveItem::Render(GerberMacro &macro) {
 
   auto width = modifier[6];     // NOLINT
   auto length = modifier[7];    // NOLINT
-  auto rotation = modifier[8];  // NOLINT
+  auto rotation = modifier[8] * kPi / 180.;  // NOLINT
 
+  macro.exposure_ = true;
   // Draw rings:
   double d = OD;
   for (int j = 0; j < N; j++) {
-    if (d < width) {
+    if (d <= 0 || d < width) {
       break;
     }
 
-    macro.Add(new Circle(macro.Get_mm(X), macro.Get_mm(Y), macro.Get_mm(d)));
-
-    d -= thickness * 2.0;  // NOLINT
-    if (d < width) {
-      break;
-    }
-
+    // Represent a ring as one compound primitive, keeping its hole local.
     auto outline = new Outline();
+    outline->items_.emplace_back(new Composite::BeginLineItem(
+        macro.Get_mm(X + d / 2.0), macro.Get_mm(Y)));
+    outline->items_.emplace_back(
+        new Composite::ArcItem(macro.Get_mm(X), macro.Get_mm(Y), 360.0));
+    d -= thickness * 2.0;
+    if (d <= 0 || d < width) {
+      macro.Add(outline);
+      break;
+    }
     outline->items_.emplace_back(new Composite::BeginLineItem(
         macro.Get_mm(X + d / 2.0), macro.Get_mm(Y)));
     outline->items_.emplace_back(

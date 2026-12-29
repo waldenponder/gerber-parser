@@ -14,7 +14,8 @@ bool XCodeParser::Run() {
   }
 
   gerber_parser_.PrepareEmptyLayer();
-  gerber_parser_.plotter_->x_ = d;
+  auto &axis = gerber_parser_.plotter_->x_;
+  axis = gerber_parser_.format_.incremental ? axis + d : d;
   return true;
 }
 

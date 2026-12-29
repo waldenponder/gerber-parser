@@ -77,6 +77,7 @@ bool GerberParserImpl::ParseGerber() {
       while (pos && std::isspace(static_cast<unsigned char>(data[pos - 1]))) --pos;
       if (pos && data[pos - 1] != '*' && data[pos - 1] != '%') return false;
     }
+    if (code == 'X' || code == 'Y' || code == 'I' || code == 'J') motionPending_ = true;
     auto parser = GetParser(code);
     if (!parser || !parser->Run()) {
       return false;
@@ -126,6 +127,7 @@ Aperture *GerberParserImpl::GetAperture(int code) const {
 }
 
 void GerberParserImpl::SetAperture(int code, Aperture *aperture) {
+  gerber_->toolAttributes.emplace(code, attributes_.aperture);
   gerber_->SetAperture(code, aperture);
 }
 
@@ -139,6 +141,7 @@ void GerberParserImpl::AddNewLayer() {
     plotter_->Do(gerber_file_->line_number_);
   }
   plotter_ = std::make_shared<Plotter>(*layer, plotter_);
+  plotter_->attributes = attributes_;
 }
 
 void GerberParserImpl::PrepareEmptyLayer() {
@@ -148,6 +151,7 @@ void GerberParserImpl::PrepareEmptyLayer() {
     current_layer_ = layer;
 
     plotter_ = std::make_shared<Plotter>(*layer, plotter_);
+    plotter_->attributes = attributes_;
   }
 }
 

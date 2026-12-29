@@ -11,7 +11,7 @@ class Primitive;
 
 class Aperture {
  private:
-  uint16_t count_;
+  uint16_t count_ = 0;
 
  protected:
   std::vector<Primitive *> primitives_{};
@@ -39,6 +39,11 @@ class Aperture {
   virtual ~Aperture();
 
   int Code() const;
+  double Width() const { return dimension_x_; }
+  double Height() const { return dimension_y_; }
+  double HoleWidth() const { return hole_x_; }
+  double HoleHeight() const { return hole_y_; }
+  double Rotation() const { return rotation_; }
 
   enum ApertureType { tCircle, tMacro, tObround, tPolygon, tRectangle, tBlock };
 
@@ -49,6 +54,7 @@ class Aperture {
   virtual bool SolidRectangle() = 0;
   virtual BoundBox BBox() const = 0;
 
+  const std::vector<Primitive *> &MacroPrimitives() const { return primitives_; }
   int Draw(Engine *engine);
 
   void Visit();

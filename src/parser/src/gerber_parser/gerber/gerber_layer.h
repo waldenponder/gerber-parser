@@ -54,7 +54,7 @@ public:
 
     BoundBox GetBBox() const;
     BoundBox FindPrimitive(const std::pair<double, double>& pt);
-    std::vector<Primitive *> Primitives() const;
+    const std::vector<Primitive *> &Primitives() const;
 
     int Draw(Engine *engine);
 };

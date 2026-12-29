@@ -50,6 +50,7 @@ bool SrParser::Run() {
         break;
 
       case '*':
+        if (x < 1 || y < 1 || x > 100000 / y) return false;
         gerber_parser_.current_layer_->count_x_ = x;
         gerber_parser_.current_layer_->count_y_ = y;
         gerber_parser_.current_layer_->step_x_ =

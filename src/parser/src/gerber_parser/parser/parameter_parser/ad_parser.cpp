@@ -271,6 +271,7 @@ bool AdParser::AperturePolygon(int code) {
   if (!gerber_parser_.gerber_file_->GetFloat(tmp)) {
     return false;
   }
+  if (!(tmp >= 3 && tmp <= 5000)) return false;
   n = std::round(tmp);  // Some Gerbers use floats everywhere, even when it
                         // should actually be an integer...
 
@@ -312,6 +313,7 @@ bool AdParser::AperturePolygon(int code) {
 
 bool AdParser::Add(Aperture *aperture) {
   std::unique_ptr<Aperture> owner(aperture);
+  if (aperture->Type() == Aperture::tMacro && aperture->MacroPrimitives().empty()) return false;
   if (aperture->Code() < 10 || aperture->Code() >= 3000) {  // NOLINT
     Log::log_ << "Line " << gerber_parser_.gerber_file_->line_number_
               << " - Error: Aperture code out of range: D" << aperture->Code()

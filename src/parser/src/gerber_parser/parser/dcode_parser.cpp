@@ -17,6 +17,7 @@ bool DCodeParser::Run()
         return false;
     }
 
+    if (code >= 1 && code <= 3) gerber_parser_.motionPending_ = true;
     switch (code)
     {
     case 1: // Draw line, exposure on

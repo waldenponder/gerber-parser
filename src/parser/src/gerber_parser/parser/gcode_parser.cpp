@@ -1,4 +1,6 @@
 #include "gcode_parser.h"
+#include "parameter_parser/at_parser.h"
+#include <string_view>
 #include "gerber/gerber_layer.h"
 #include "gerber/plotter.h"
 #include "gerber_file.h"
@@ -37,12 +39,25 @@ bool GCodeParser::Run() {
       gerber_parser_.plotter_->SetInterpolation(giCounterclockwiseCircular);
       return true;
 
-    case 4:  // Ignore block
+    case 4: {
+      auto &file = *gerber_parser_.gerber_file_;
+      file.SkipWhiteSpace();
+      std::string_view rest(file.buffer_.data() + file.pointer_, file.buffer_.size() - file.pointer_);
+      if (rest.substr(0, 3) == "#@!") {
+        file.pointer_ += 3;
+        file.SkipWhiteSpace();
+        if (file.PeekChar() == 'T' && file.MoreThanLastOne() &&
+            std::string_view("FAOD").find(file.buffer_[file.pointer_ + 1]) != std::string_view::npos) {
+          ++file.pointer_;
+          return AtParser(gerber_parser_, file.GetChar()).Run();
+        }
+      }
       while (!gerber_parser_.gerber_file_->EndOfFile() &&
              gerber_parser_.gerber_file_->GetChar() != '*')
         ;
       return !gerber_parser_.gerber_file_->EndOfFile();
 
+    }
     case 10:  // NOLINT
       gerber_parser_.plotter_->SetInterpolation(giLinear10X);
       return true;
@@ -101,14 +116,9 @@ bool GCodeParser::Run() {
       gerber_parser_.plotter_->multi_quadrant_ = true;
       return true;
 
-    case 90:  // NOLINT
-      Log::log_ << "Line " << gerber_parser_.gerber_file_->line_number_
-                << " - Warning: Deprecated code: G90";
-      return true;
-
-    case 91:  // NOLINT
-      Log::log_ << "Line " << gerber_parser_.gerber_file_->line_number_
-                << " - Warning: Deprecated code: G91";
+    case 90:
+    case 91:
+      gerber_parser_.format_.incremental = code == 91;
       return true;
 
     default:

@@ -42,6 +42,8 @@ std::vector<Primitive *> GerberMacro::Render(const std::vector<double> &modifier
     {
         if (!each->Render(*this))
         {
+            for (auto *p : primitives_) delete p;
+            primitives_.clear();
             return {};
         }
     }
